@@ -51,11 +51,11 @@ func (c Config) Configured() bool {
 
 // Send 全程使用 TLS；465 为隐式 TLS，25/80 要求服务端支持 STARTTLS。
 func (c Config) Send(ctx context.Context, to, code string) error {
-	return c.send(ctx, to, "VtubeShop registration code", "您的 VtubeShop 邮箱注册验证码为："+code+"\r\n验证码 10 分钟内有效。如非本人操作，请忽略本邮件。\r\n")
+	return c.send(ctx, to, "RuyiShop registration code", "您的 RuyiShop 邮箱注册验证码为："+code+"\r\n验证码 10 分钟内有效。如非本人操作，请忽略本邮件。\r\n")
 }
 
 func (c Config) SendTest(ctx context.Context, to string) error {
-	return c.send(ctx, to, "VtubeShop SMTP test", "这是一封 SMTP 配置测试邮件。收到此邮件表示当前邮件配置可以正常投递。此邮件不包含注册验证码。\r\n")
+	return c.send(ctx, to, "RuyiShop SMTP test", "这是一封 SMTP 配置测试邮件。收到此邮件表示当前邮件配置可以正常投递。此邮件不包含注册验证码。\r\n")
 }
 
 func (c Config) send(ctx context.Context, to, subject, body string) (result error) {
