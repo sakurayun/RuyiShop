@@ -1,0 +1,84 @@
+app:
+  name: pointshop
+  env: dev               # dev | prod
+  http_addr: ":8080"
+
+database:
+  host: 127.0.0.1
+  port: 5432
+  user: pointshop
+  password: ""        # 不入库：用环境变量 DATABASE_PASSWORD 或 backend/config.local.yaml（已 gitignore）提供
+  dbname: pointshop
+  sslmode: disable
+  timezone: Asia/Shanghai
+
+redis:
+  addr: "127.0.0.1:6379"
+  password: ""        # 不入库：用环境变量 REDIS_PASSWORD 或 backend/config.local.yaml（已 gitignore）提供
+  db: 0
+
+jwt:
+  secret: "change-me-pointshop-jwt-secret"
+  access_ttl_min: 15
+  refresh_ttl_hour: 168    # 7 天
+
+oauth:                     # OAuth2 授权服务（缺省时由后端兜底默认值）
+  access_ttl_hour: 2       # OAuth access token 有效期
+  refresh_ttl_day: 30      # OAuth refresh token 有效期
+  code_ttl_min: 10         # 授权码有效期
+  max_grant_days: 365      # 用户单次授权有效期上限
+
+# 号码认证短信认证（Dypnsapi）。AK/SK 不要写进仓库，用环境变量注入。
+dypns:
+  region: cn-hangzhou
+  sign_name: ""
+  access_key_id: ""
+  access_key_secret: ""
+
+frontend:
+  enabled: true            # dev 自动拉起前端
+  command: "vp"            # 找不到 vp 时回退 npx
+  args: ["dev"]
+  fallback_command: "npx"
+  fallback_args: ["vite", "dev"]
+  cwd: "../frontend"
+  port: 5173
+
+cors:
+  # 精确匹配的来源白名单
+  allow_origins:
+    - "http://localhost:5173"
+    - "http://localhost:5174"
+    - "http://127.0.0.1:5173"
+    - "http://127.0.0.1:5174"
+  # 通配符模式（* 匹配任意非 / 字符），dev 端口漂移友好
+  allow_origin_patterns:
+    - "http://localhost:*"
+    - "http://127.0.0.1:*"
+  allow_methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+  allow_headers: ["Origin", "Content-Type", "Authorization"]
+  expose_headers: ["Content-Length"]
+  allow_credentials: true
+  max_age_hour: 12
+
+# 首位注册用户自动成为超级管理员；不再支持配置默认管理员凭据。
+# 部署后直接访问 /signup 注册第一个账户即可。
+
+# OpenTelemetry → SigNoz / OTel Collector。默认关闭；把 enabled 置 true 并填好
+# 端点即可开启。三类信号（traces/metrics/logs）未显式配置时默认全开。
+telemetry:
+  enabled: false
+  endpoint: ""                          # 如 "otlp.example.com:443"（需 Bearer 时配 token）
+  protocol: "http"
+  insecure: false                       # 公网 TLS
+  # token 敏感且本文件被 git 跟踪 → 不写明文，改用环境变量 TELEMETRY_TOKEN 注入。
+  token: ""
+  service_name: "pointshop-api"
+  sample_ratio: 1.0
+  traces: true
+  metrics: true
+  logs: true
+  capture_bodies: true                  # 记录 /api/* 的请求头/请求体/返回体到 span（已脱敏+限长）
+  capture_max_bytes: 8192
+  # 浏览器 RUM：后端同源反代 POST /otel/v1/* → browser_collector_http（留空关闭）。
+  browser_collector_http: ""

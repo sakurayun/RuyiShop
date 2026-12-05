@@ -1,0 +1,1417 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@1771technologies/lytenyte-core/grid-full.css";
+@import "@1771technologies/lytenyte-core/shadcn.css";
+
+/* LyteNyte positions rows with translate3d, which promotes them to GPU layers
+   and (on Windows Chrome especially) drops subpixel antialiasing — text inside
+   ends up looking soft/blurry. Force consistent grayscale antialiasing across
+   the whole grid so every cell renders the same way. */
+.ln-grid {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* LyteNyte's design.css forces --ln-typeface: "Inter, ...". Override at the
+     theme variable level so every grid descendant (header / cell / etc.) uses
+     MiSans VF. */
+  --ln-typeface: 'MiSans VF', system-ui, sans-serif;
+  font-family: 'MiSans VF', system-ui, sans-serif !important;
+  /* Alternate row stripe color & hover background. */
+  --ln-bg-row-alternate: #fafafa;
+  --ln-bg-row-hover: #fafafa;
+}
+
+/* The default LyteNyte hover paints an opaque ::before overlay on top of the
+   row (z-index: 9), which covers the cell text. Disable that overlay and tint
+   the cells directly so text stays visible. */
+.ln-grid [data-ln-row="true"]:hover::before {
+  display: none !important;
+}
+.ln-grid [data-ln-row="true"]:hover [data-ln-cell="true"] {
+  background-color: #fafafa !important;
+}
+
+/* Drop the cell focus outline (the black/primary frame that appears on click). */
+.ln-grid [data-ln-cell="true"]:focus,
+.ln-grid [data-ln-header-cell="true"]:focus,
+.ln-grid [data-ln-header-group="true"]:focus,
+.ln-grid [data-ln-rowtype="full-width"] > div:focus {
+  outline: none !important;
+}
+.ln-grid [data-ln-cell="true"]:focus::before,
+.ln-grid [data-ln-header-cell="true"]:focus::before,
+.ln-grid [data-ln-header-group="true"]:focus::before,
+.ln-grid [data-ln-rowtype="full-width"] > div:focus::before {
+  display: none !important;
+}
+.ln-grid * {
+  font-family: inherit !important;
+}
+
+/* Drop the LyteNyte viewport's 1px outer stroke — the shadcn card already provides a frame. */
+.ln-grid [data-ln-viewport="true"] {
+  border: 0 !important;
+  /* Owner grids size to fit content; suppress internal scrollbars entirely. */
+  overflow-x: hidden !important;
+  overflow-y: hidden !important;
+}
+.ln-grid [data-ln-rows-center="true"] {
+  overflow-x: hidden !important;
+  overflow-y: hidden !important;
+}
+
+/* Remove the rightmost vertical divider in the header.
+   - Last DOM header cell (handles tables without a pinned-end column).
+   - Cell adjacent to the first pinned-end column (avoids the seam double-line).
+   - The first pinned-end cell itself (its ::before sits on its left side). */
+.ln-grid [data-ln-header-cell="true"]:last-of-type::before,
+.ln-grid [data-ln-header-cell="true"]:has(+ [data-ln-header-cell="true"][data-ln-first-end-pin])::before,
+.ln-grid [data-ln-header-cell="true"][data-ln-first-end-pin]::before {
+  display: none !important;
+}
+
+/* Drop the bottom border on cells in the last row so it doesn't
+   collide with the card's outer stroke. */
+.ln-grid [data-ln-rows-center="true"] [data-ln-row="true"]:last-of-type [data-ln-cell="true"] {
+  border-bottom: 0 !important;
+}
+
+@font-face {
+    font-family: 'MiSans VF';
+    src: url('../fonts/MiSansVF.ttf') format('truetype-variations'),
+         url('../fonts/MiSansVF.ttf') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+/* ===== Sera (default, taupe + Playfair) ===== */
+:root,
+.theme-sera {
+    --font-sans-active: 'MiSans VF', system-ui, sans-serif;
+    --font-heading-active: 'MiSans VF', system-ui, sans-serif;
+
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.147 0.004 49.3);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.147 0.004 49.3);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.147 0.004 49.3);
+    --primary: oklch(0.214 0.009 43.1);
+    --primary-foreground: oklch(0.986 0.002 67.8);
+    --secondary: oklch(0.96 0.002 17.2);
+    --secondary-foreground: oklch(0.214 0.009 43.1);
+    --muted: oklch(0.96 0.002 17.2);
+    --muted-foreground: oklch(0.547 0.021 43.1);
+    --accent: oklch(0.96 0.002 17.2);
+    --accent-foreground: oklch(0.214 0.009 43.1);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0.005 34.3);
+    --input: oklch(0.922 0.005 34.3);
+    --ring: oklch(0.714 0.014 41.2);
+    --chart-1: oklch(0.868 0.007 39.5);
+    --chart-2: oklch(0.547 0.021 43.1);
+    --chart-3: oklch(0.438 0.017 39.3);
+    --chart-4: oklch(0.367 0.016 35.7);
+    --chart-5: oklch(0.268 0.011 36.5);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.986 0.002 67.8);
+    --sidebar-foreground: oklch(0.147 0.004 49.3);
+    --sidebar-primary: oklch(0.214 0.009 43.1);
+    --sidebar-primary-foreground: oklch(0.986 0.002 67.8);
+    --sidebar-accent: oklch(0.96 0.002 17.2);
+    --sidebar-accent-foreground: oklch(0.214 0.009 43.1);
+    --sidebar-border: oklch(0.922 0.005 34.3);
+    --sidebar-ring: oklch(0.714 0.014 41.2);
+
+    /* 商城新增语义层：canvas 是页面级灰背景容器（订单详情外壳/列表行底色），
+       surface 是 canvas 上嵌套的卡片白底，subtle 是 chip/分组的弱底。
+       light 模式与现有写死 hex 一致；dark 在 .dark 块覆盖。 */
+    --canvas: oklch(0.985 0 0);   /* 近似 #fafafa */
+    --surface: oklch(1 0 0);      /* 纯白 */
+    --subtle: oklch(0.965 0 0);   /* 近似 #f4f4f5 */
+
+    /* === 主题外观（管理员可配置；由 AppearanceLoader 注入实际值） ===
+       严禁在此处提供任何写死的颜色兜底（特别是红色品牌色），
+       接口返回前所有依赖 --brand-* 的元素保持中性，避免红色闪烁。 */
+    --brand-primary: transparent;
+    --brand-primary-hover: transparent;
+    --hero-grad-from: transparent;
+    --hero-grad-via: transparent;
+    --hero-grad-to: transparent;
+    --hero-blob-a: transparent;
+    --hero-blob-b: transparent;
+    --hero-bg-image: none;
+}
+
+/* 主题切换的硬件加速过渡：颜色 / 背景平滑过渡 240ms。 */
+html {
+    transition:
+        background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+    html {
+        transition: none !important;
+    }
+}
+
+.dark,
+.theme-sera.dark,
+.dark .theme-sera {
+    --background: oklch(0.147 0.004 49.3);
+    --foreground: oklch(0.986 0.002 67.8);
+    --card: oklch(0.214 0.009 43.1);
+    --card-foreground: oklch(0.986 0.002 67.8);
+    --popover: oklch(0.214 0.009 43.1);
+    --popover-foreground: oklch(0.986 0.002 67.8);
+    --primary: oklch(0.922 0.005 34.3);
+    --primary-foreground: oklch(0.214 0.009 43.1);
+    --secondary: oklch(0.268 0.011 36.5);
+    --secondary-foreground: oklch(0.986 0.002 67.8);
+    --muted: oklch(0.268 0.011 36.5);
+    --muted-foreground: oklch(0.714 0.014 41.2);
+    --accent: oklch(0.268 0.011 36.5);
+    --accent-foreground: oklch(0.986 0.002 67.8);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.547 0.021 43.1);
+    --chart-1: oklch(0.868 0.007 39.5);
+    --chart-2: oklch(0.547 0.021 43.1);
+    --chart-3: oklch(0.438 0.017 39.3);
+    --chart-4: oklch(0.367 0.016 35.7);
+    --chart-5: oklch(0.268 0.011 36.5);
+    --sidebar: oklch(0.214 0.009 43.1);
+    --sidebar-foreground: oklch(0.986 0.002 67.8);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.986 0.002 67.8);
+    --sidebar-accent: oklch(0.268 0.011 36.5);
+    --sidebar-accent-foreground: oklch(0.986 0.002 67.8);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.547 0.021 43.1);
+
+    /* dark 模式三档表面色：avoid 纯黑硬切，按可读性梯度往下排 */
+    --canvas: oklch(0.18 0.006 43.1);
+    --surface: oklch(0.225 0.009 43.1);
+    --subtle: oklch(0.27 0.010 43.1);
+}
+
+/* ===== Luma (neutral + Inter) ===== */
+.theme-luma {
+    --font-sans-active: 'MiSans VF', system-ui, sans-serif;
+    --font-heading-active: 'MiSans VF', system-ui, sans-serif;
+
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
+}
+
+.theme-luma.dark,
+.dark .theme-luma {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+}
+
+@theme inline {
+    --font-sans: 'MiSans VF', system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-canvas: var(--canvas);
+    --color-surface: var(--surface);
+    --color-subtle: var(--subtle);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  /* 全局字体：所有元素继承 MiSans VF，包括 input/button/textarea 等原生控件。 */
+  html, body {
+    font-family: 'MiSans VF', system-ui, sans-serif;
+    }
+  *, *::before, *::after {
+    font-family: inherit;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+
+/* ============================================================
+   全局强制 MiSans VF —— 放在所有 @import / @layer 之外，
+   且使用 !important，确保覆盖 lytenyte / shadcn / tiptap /
+   sonner / vaul 等第三方库内部的 font-family 变量与样式。
+   ============================================================ */
+:root,
+:host {
+  --font-sans: 'MiSans VF', system-ui, sans-serif !important;
+  --font-heading: 'MiSans VF', system-ui, sans-serif !important;
+  --font-mono: 'MiSans VF', system-ui, sans-serif !important;
+  --font-sans-active: 'MiSans VF', system-ui, sans-serif !important;
+  --font-heading-active: 'MiSans VF', system-ui, sans-serif !important;
+  --ln-typeface: 'MiSans VF', system-ui, sans-serif !important;
+  --ln-font-family: 'MiSans VF', system-ui, sans-serif !important;
+}
+
+/* 阿里云验证码（短信发送前的人机验证）排除在外：它的图标是 iconfont，字形画在 ::before 上、
+   字体设在元素本身；这条规则若命中 ::before 会压过继承，图标就成了空白。
+   :where() 让排除条件不增加优先级，其余元素的行为与原来完全一致。 */
+html,
+html *:where(
+    :not(
+      [class*='aliyunCaptcha'],
+      [class*='aliyunCaptcha'] *,
+      [class*='aliyun-captcha'],
+      [class*='aliyun-captcha'] *,
+      [id*='aliyunCaptcha'],
+      [id*='aliyunCaptcha'] *,
+      #aliyun-captcha-element *
+    )
+  ),
+html *:where(
+    :not(
+      [class*='aliyunCaptcha'],
+      [class*='aliyunCaptcha'] *,
+      [class*='aliyun-captcha'],
+      [class*='aliyun-captcha'] *,
+      [id*='aliyunCaptcha'],
+      [id*='aliyunCaptcha'] *,
+      #aliyun-captcha-element *
+    )
+  )::before,
+html *:where(
+    :not(
+      [class*='aliyunCaptcha'],
+      [class*='aliyunCaptcha'] *,
+      [class*='aliyun-captcha'],
+      [class*='aliyun-captcha'] *,
+      [id*='aliyunCaptcha'],
+      [id*='aliyunCaptcha'] *,
+      #aliyun-captcha-element *
+    )
+  )::after {
+  font-family: 'MiSans VF', system-ui, sans-serif !important;
+}
+
+/* 兜底：验证码图标元素及其伪元素固定用 SDK 自带的图标字体。 */
+html .iconfont-aliyun-captcha,
+html .iconfont-aliyun-captcha::before,
+html .iconfont-aliyun-captcha::after,
+html .aliyun-captcha [class*='icon-']::before,
+html .aliyun-captcha [class*='icon-']::after {
+  font-family: 'aliyun-captcha-iconfont' !important;
+}
+
+/* 原生表单控件默认不继承 font-family，必须显式指定 */
+input,
+textarea,
+select,
+button,
+optgroup,
+keygen,
+legend,
+fieldset {
+  font-family: 'MiSans VF', system-ui, sans-serif !important;
+}
+
+/* 代码 / 等宽场景如需保留等宽，可在此处放行；当前需求是“全部强制”，
+   故 pre/code/kbd/samp 也强制走 MiSans VF */
+pre,
+code,
+kbd,
+samp,
+tt {
+  font-family: 'MiSans VF', system-ui, sans-serif !important;
+}
+
+/* transitions-dev — copy this :root block into your project once.
+   Every transition snippet reads from these semantic names. */
+:root {
+  /* Card resize */
+  --resize-dur: 300ms;
+  --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Number pop-in */
+  --digit-dur: 500ms;
+  --digit-distance: 8px;
+  --digit-stagger: 70ms;
+  --digit-blur: 2px;
+  --digit-ease: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --digit-dir-x: 0;
+  --digit-dir-y: 1;
+  /* Notification badge */
+  --badge-slide-dur: 260ms;
+  --badge-pop-dur: 500ms;
+  --badge-pop-close-dur: 180ms;
+  --badge-fade-dur: 400ms;
+  --badge-fade-close-dur: 180ms;
+  --badge-blur: 2px;
+  --badge-offset-x: -8.2px;
+  --badge-offset-y: 12.4px;
+  --badge-slide-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --badge-pop-ease: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --badge-close-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Text states swap */
+  --text-swap-dur: 200ms;
+  --text-swap-translate-y: 8px;
+  --text-swap-blur: 2px;
+  --text-swap-ease: ease-out;
+  /* Menu dropdown */
+  --dropdown-open-dur: 250ms;
+  --dropdown-close-dur: 150ms;
+  --dropdown-pre-scale: 0.97;
+  --dropdown-closing-scale: 0.99;
+  --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Modal open / close */
+  --modal-open-dur: 250ms;
+  --modal-close-dur: 150ms;
+  --modal-scale: 0.96;
+  --modal-scale-close: 0.96;
+  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Panel reveal */
+  --panel-open-dur: 400ms;
+  --panel-close-dur: 350ms;
+  --panel-translate-y: 24px;
+  --panel-blur: 2px;
+  --panel-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Page side-by-side */
+  --page-slide-dur: 200ms;
+  --page-fade-dur: 200ms;
+  --page-slide-distance: 8px;
+  --page-blur: 3px;
+  --page-stagger: 0ms;
+  --page-exit-enabled: 1;
+  --page-slide-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --page-fade-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Icon swap */
+  --icon-swap-dur: 200ms;
+  --icon-swap-blur: 2px;
+  --icon-swap-start-scale: 0.25;
+  --icon-swap-ease: ease-in-out;
+}
+
+/* Card resize */
+.t-resize {
+  transition:
+    width  var(--resize-dur) var(--resize-ease),
+    height var(--resize-dur) var(--resize-ease);
+  will-change: width, height;
+}
+
+/* Panel reveal */
+.t-panel-slide {
+  transform: translateY(var(--panel-translate-y));
+  opacity: 0;
+  filter: blur(var(--panel-blur));
+  pointer-events: none;
+  transition:
+    transform var(--panel-close-dur) var(--panel-ease),
+    opacity   var(--panel-close-dur) var(--panel-ease),
+    filter    var(--panel-close-dur) var(--panel-ease);
+  will-change: transform, opacity, filter;
+}
+.t-panel-slide[data-open="true"] {
+  transform: translateY(0);
+  opacity: 1;
+  filter: blur(0);
+  pointer-events: auto;
+  transition:
+    transform var(--panel-open-dur) var(--panel-ease),
+    opacity   var(--panel-open-dur) var(--panel-ease),
+    filter    var(--panel-open-dur) var(--panel-ease);
+}
+
+/* Number pop-in */
+@keyframes t-digit-pop-in {
+  0%   {
+    transform: translate(
+      calc(var(--digit-distance) * var(--digit-dir-x)),
+      calc(var(--digit-distance) * var(--digit-dir-y))
+    );
+    opacity: 0;
+    filter: blur(var(--digit-blur));
+  }
+  100% { transform: translate(0, 0); opacity: 1; filter: blur(0); }
+}
+.t-digit-group {
+  display: inline-flex;
+  align-items: baseline;
+}
+.t-digit {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+.t-digit-group.is-animating .t-digit {
+  animation: t-digit-pop-in var(--digit-dur) var(--digit-ease) both;
+}
+.t-digit-group.is-animating .t-digit[data-stagger="1"] {
+  animation-delay: var(--digit-stagger);
+}
+.t-digit-group.is-animating .t-digit[data-stagger="2"] {
+  animation-delay: calc(var(--digit-stagger) * 2);
+}
+
+/* Text states swap */
+.t-text-swap {
+  display: inline-block;
+  transform: translateY(0);
+  filter: blur(0);
+  opacity: 1;
+  transition:
+    transform var(--text-swap-dur) var(--text-swap-ease),
+    filter    var(--text-swap-dur) var(--text-swap-ease),
+    opacity   var(--text-swap-dur) var(--text-swap-ease);
+  will-change: transform, filter, opacity;
+}
+.t-text-swap.is-exit {
+  transform: translateY(calc(var(--text-swap-translate-y) * -1));
+  filter: blur(var(--text-swap-blur));
+  opacity: 0;
+}
+.t-text-swap.is-enter-start {
+  transform: translateY(var(--text-swap-translate-y));
+  filter: blur(var(--text-swap-blur));
+  opacity: 0;
+  transition: none;
+}
+
+/* Icon swap */
+.t-icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity   var(--icon-swap-dur) var(--icon-swap-ease),
+    filter    var(--icon-swap-dur) var(--icon-swap-ease),
+    transform var(--icon-swap-dur) var(--icon-swap-ease);
+  will-change: opacity, filter, transform;
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+  opacity: 0;
+  filter: blur(var(--icon-swap-blur));
+  transform: scale(var(--icon-swap-start-scale));
+}
+
+/* Modal open / close (transitions-dev) */
+.t-modal {
+  opacity: 0;
+  transform: scale(var(--modal-scale));
+  transition:
+    opacity var(--modal-close-dur) var(--modal-ease),
+    transform var(--modal-close-dur) var(--modal-ease);
+  will-change: opacity, transform;
+}
+.t-modal.is-open {
+  opacity: 1;
+  transform: scale(1);
+  transition-duration: var(--modal-open-dur);
+}
+.t-modal.is-closing {
+  opacity: 0;
+  transform: scale(var(--modal-scale-close));
+  transition-duration: var(--modal-close-dur);
+}
+
+/* Page side-by-side (list ↔ detail, wizard step 1 ↔ 2) */
+.t-page-slide {
+  position: relative;
+}
+.t-page-slide .t-page[data-page-id="1"] {
+  --t-page-from-x: calc(var(--page-slide-distance) * -1);
+}
+.t-page-slide .t-page[data-page-id="2"] {
+  --t-page-from-x: var(--page-slide-distance);
+}
+.t-page-slide .t-page {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(calc(var(--t-page-from-x, 0px) * var(--page-exit-enabled)));
+  filter: blur(calc(var(--page-blur) * var(--page-exit-enabled)));
+  transition:
+    opacity   var(--page-fade-dur)  var(--page-fade-ease),
+    transform var(--page-slide-dur) var(--page-slide-ease),
+    filter    var(--page-slide-dur) var(--page-slide-ease);
+  will-change: opacity, transform, filter;
+}
+.t-page-slide[data-page="1"] .t-page[data-page-id="1"],
+.t-page-slide[data-page="2"] .t-page[data-page-id="2"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+  filter: blur(0);
+  transition-delay: var(--page-stagger);
+  /* Resting pane: drop will-change so text stays sharp (see t-page-enter). */
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-page-slide .t-page { transition: none !important; }
+}
+
+/* Page enter — derived from page side-by-side, single-side variant for SPA route changes */
+@keyframes t-page-enter-anim {
+  from {
+    opacity: 0;
+    transform: translateX(var(--page-slide-distance));
+    filter: blur(var(--page-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+    filter: blur(0);
+  }
+}
+/* Apply will-change + filter only while the animation is active.
+   Keeping `filter` (even blur(0)) and `will-change` permanently promotes
+   this layer to the GPU and strips subpixel anti-aliasing — that's what
+   was making nested text look blurry. The JS strips `is-page-enter` after
+   each animation completes. */
+.t-page-enter.is-page-enter {
+  will-change: opacity, transform, filter;
+  animation:
+    t-page-enter-anim var(--page-slide-dur) var(--page-slide-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-resize,
+  .t-panel-slide,
+  .t-text-swap,
+  .t-modal,
+  .t-icon-swap .t-icon { transition: none !important; }
+  .t-digit-group .t-digit,
+  .t-page-enter { animation: none !important; }
+}
+
+:root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+}
+/* TipTap RichTextEditor / RichTextView 共用排版 */
+.rte-content {
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: inherit;
+  word-break: break-word;
+}
+.rte-content > * + * { margin-top: 0.6em; }
+.rte-content h1 { font-size: 1.5rem; font-weight: 700; line-height: 1.35; margin-top: 1.1em; }
+.rte-content h2 { font-size: 1.25rem; font-weight: 600; line-height: 1.4; margin-top: 1em; }
+.rte-content h3 { font-size: 1.05rem; font-weight: 600; line-height: 1.4; margin-top: 0.9em; }
+.rte-content h4 { font-size: 0.95rem; font-weight: 600; line-height: 1.45; margin-top: 0.85em; }
+.rte-content h5 { font-size: 0.875rem; font-weight: 600; line-height: 1.5; margin-top: 0.8em; }
+.rte-content h6 {
+  font-size: 0.8rem; font-weight: 600; line-height: 1.5; margin-top: 0.8em;
+  color: var(--color-muted-foreground);
+}
+.rte-content > :first-child { margin-top: 0; }
+.rte-content p { margin: 0; }
+.rte-content strong { font-weight: 600; }
+.rte-content em { font-style: italic; }
+.rte-content s, .rte-content del { text-decoration: line-through; }
+.rte-content u { text-decoration: underline; text-underline-offset: 2px; }
+.rte-content a { color: var(--color-primary); text-decoration: underline; text-underline-offset: 2px; }
+.rte-content code:not(pre code) {
+  background: color-mix(in oklab, var(--color-foreground) 8%, transparent);
+  padding: 0.1em 0.35em;
+  border-radius: 0.25rem;
+  font-size: 0.9em;
+  font-family: inherit;
+}
+.rte-content pre {
+  background: color-mix(in oklab, var(--color-foreground) 6%, transparent);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+.rte-content blockquote {
+  border-left: 3px solid color-mix(in oklab, var(--color-foreground) 20%, transparent);
+  padding: 0.1rem 0 0.1rem 0.9rem;
+  color: var(--color-muted-foreground);
+}
+.rte-content ul, .rte-content ol { padding-left: 1.4em; }
+.rte-content ul { list-style: disc; }
+.rte-content ol { list-style: decimal; }
+.rte-content ul ul { list-style: circle; }
+.rte-content li { margin: 0.2em 0; }
+.rte-content li > p { display: inline; }
+.rte-content hr {
+  border: none;
+  border-top: 1px solid color-mix(in oklab, var(--color-foreground) 12%, transparent);
+  margin: 1.2em 0;
+}
+.rte-content img { max-width: 100%; border-radius: 0.5rem; }
+
+/* 任务清单（Markdown「- [ ] 」「- [x] 」） */
+.rte-content ul[data-type="taskList"] { list-style: none; padding-left: 0.2em; }
+.rte-content ul[data-type="taskList"] ul[data-type="taskList"] { padding-left: 1.4em; }
+.rte-content li[data-type="taskItem"] { display: flex; align-items: flex-start; gap: 0.5em; }
+.rte-content li[data-type="taskItem"] > label { flex: none; display: inline-flex; margin-top: 0.3em; user-select: none; }
+.rte-content li[data-type="taskItem"] > label input { width: 0.95em; height: 0.95em; accent-color: var(--color-primary); }
+.rte-content li[data-type="taskItem"] > label span { display: none; }
+.rte-content li[data-type="taskItem"] > div { flex: 1; min-width: 0; }
+.rte-content li[data-type="taskItem"] > div > p { display: block; }
+.rte-content li[data-type="taskItem"][data-checked="true"] > div {
+  color: var(--color-muted-foreground);
+  text-decoration: line-through;
+}
+
+/* 表格（Markdown「| a | b |」） */
+.rte-content .rte-table-wrap, .rte-content .tableWrapper { overflow-x: auto; }
+.rte-content table { width: 100%; border-collapse: collapse; table-layout: auto; margin: 0; }
+.rte-content th, .rte-content td {
+  border: 1px solid color-mix(in oklab, var(--color-foreground) 14%, transparent);
+  padding: 0.35em 0.6em;
+  text-align: left;
+  vertical-align: top;
+  min-width: 4em;
+}
+.rte-content th {
+  font-weight: 600;
+  background: color-mix(in oklab, var(--color-foreground) 5%, transparent);
+}
+.rte-content td > p, .rte-content th > p { margin: 0; }
+/* 编辑器里选中单元格的高亮 */
+.rte-content .selectedCell { position: relative; }
+.rte-content .selectedCell::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+}
+.rte-content .ProseMirror-trailingBreak { display: none; }
+
+/* ===== Global scrollbars — hidden, zero layout width =====
+   Native overlay scrollbars are no longer reliable cross-browser
+   (Chrome deprecated `overflow: overlay`, Firefox never supported it),
+   so we hide the native scrollbar entirely on every container.
+   Scrolling still works via wheel / touchpad / keyboard / touch. */
+
+/* Firefox */
+* {
+  scrollbar-width: none;
+}
+
+/* WebKit / Blink (Chrome, Edge, Safari) */
+*::-webkit-scrollbar,
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-corner,
+*::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+/* IE / legacy Edge */
+* {
+  -ms-overflow-style: none;
+}
+
+/* Marquee scroll for overflowing single-line text (e.g. mall bottom announcement). */
+@keyframes ps-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-100% - var(--ps-marquee-gap, 3rem))); }
+}
+.ps-marquee-track {
+  display: inline-flex;
+  gap: var(--ps-marquee-gap, 3rem);
+  animation: ps-marquee var(--ps-marquee-duration, 20s) linear infinite;
+  will-change: transform;
+}
+.ps-marquee-track:hover { animation-play-state: paused; }
+
+/* 通知铃铛：未读时每 3s 摆动一次（向左 / 右扇形 swing）。 */
+@keyframes bell-shake {
+  0%, 70%, 100% { transform: rotate(0); }
+  78% { transform: rotate(-12deg); }
+  85% { transform: rotate(10deg); }
+  92% { transform: rotate(-6deg); }
+}
+.animate-bell-shake {
+  transform-origin: top center;
+  animation: bell-shake 3s ease-in-out infinite;
+}
+
+/* === 直播日历模块（Live Schedule） ===
+   组件级动效与状态。所有动画遵循 prefers-reduced-motion。
+   - .live-stagger > *  : 子项顺次淡入（依赖 inline style --i 索引）
+   - .live-card         : 卡片悬停轻微抬升 + 阴影
+   - .live-press        : 点击回弹（按下缩放 0.98）
+   - .live-chip         : 过滤 chip 状态切换平滑
+*/
+@keyframes live-fade-in-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.live-stagger > * {
+  opacity: 0;
+  animation: live-fade-in-up 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 38ms);
+}
+.live-card {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease-out;
+  will-change: transform;
+}
+.live-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -12px hsl(var(--foreground) / 0.18);
+}
+.live-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px hsl(var(--ring));
+}
+.live-press {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.live-press:active {
+  transform: scale(0.97);
+}
+.live-chip {
+  transition:
+    background-color 180ms ease-out,
+    color 180ms ease-out,
+    border-color 180ms ease-out,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.live-chip:active { transform: scale(0.96); }
+
+/* Period switcher 内部活动指示条（segmented）*/
+.live-segment-active {
+  animation: live-fade-in-up 200ms ease-out both;
+}
+
+/* 数字/时间文本切换轻量过渡（用于日期范围 label） */
+.live-text-swap {
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-stagger > *,
+  .live-segment-active {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+  .live-card,
+  .live-press,
+  .live-chip,
+  .live-text-swap {
+    transition: none !important;
+  }
+  .live-card:hover {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   全站毛玻璃 (.glass)
+   开关与强度由后台外观设置注入到 <html>：
+     [data-glass="on" | "off"]、--glass-blur、--glass-opacity、--glass-saturate
+   关闭态自动退化为实色 + 无 backdrop-filter，零回归。
+   ========================================================================== */
+:root {
+  --glass-blur: 0px;
+  --glass-opacity: 1;
+  --glass-saturate: 100%;
+  /* 玻璃面底色：默认沿用 shadcn 的 --background，组件可在局部覆盖 */
+  --glass-bg: var(--background);
+  --glass-anim-dur: 280ms;
+  --glass-anim-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass {
+  background-color: color-mix(
+    in srgb,
+    var(--glass-bg) calc(var(--glass-opacity) * 100%),
+    transparent
+  );
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur))
+    saturate(var(--glass-saturate));
+  /* Mac Chrome 修复：backdrop-filter 在 Chromium 中需要元素位于独立的合成层，
+     否则在 macOS 上常出现"完全不模糊"的现象（已有 border-radius + overflow:hidden
+     的玻璃面板尤其明显）。强制层提升 + 自创建堆叠上下文，触发 GPU 合成。 */
+  isolation: isolate;
+  transform: translateZ(0);
+  will-change: backdrop-filter, -webkit-backdrop-filter, background-color;
+  transition:
+    backdrop-filter var(--glass-anim-dur) var(--glass-anim-ease),
+    -webkit-backdrop-filter var(--glass-anim-dur) var(--glass-anim-ease),
+    background-color var(--glass-anim-dur) var(--glass-anim-ease);
+}
+
+/* 关闭态：实色面板，零回归 */
+:root[data-glass="off"] .glass {
+  background-color: var(--glass-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass {
+    transition: none;
+  }
+}
+
+/* 不支持 backdrop-filter 时回退为更不透明实色，避免内容透出导致不可读 */
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .glass {
+    background-color: color-mix(
+      in srgb,
+      var(--glass-bg) calc(min(var(--glass-opacity) + 0.2, 1) * 100%),
+      transparent
+    );
+  }
+}
+
+/* .glass-soft —— 用于叠在彩色背景（品牌红条 / Hero 等）上的 tile：
+   - 关闭态保持低不透明度（默认 12%），与现有 bg-white/10 视觉接近
+   - 开启态由后台 --glass-blur / --glass-opacity / --glass-saturate 接管
+   组件可通过 inline 设置 --glass-tint 覆盖默认白色 tint。 */
+.glass-soft {
+  --glass-tint: #ffffff;
+  --glass-soft-base: 12%;
+  background-color: color-mix(
+    in srgb,
+    var(--glass-tint) var(--glass-soft-base),
+    transparent
+  );
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  /* 与 .glass 同源：Mac Chrome 上必须显式提升到合成层，否则 backdrop-filter 失效。 */
+  isolation: isolate;
+  transform: translateZ(0);
+  will-change: backdrop-filter, -webkit-backdrop-filter, background-color;
+  transition:
+    backdrop-filter var(--glass-anim-dur) var(--glass-anim-ease),
+    -webkit-backdrop-filter var(--glass-anim-dur) var(--glass-anim-ease),
+    background-color var(--glass-anim-dur) var(--glass-anim-ease);
+}
+
+:root[data-glass="on"] .glass-soft {
+  background-color: color-mix(
+    in srgb,
+    var(--glass-tint) calc(var(--glass-opacity) * 100%),
+    transparent
+  );
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur))
+    saturate(var(--glass-saturate));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-soft {
+    transition: none;
+  }
+}
+
+/* 开启毛玻璃后，.glass-soft 的底色会变浅（白 tint）→ 把内部文字切到前景色，
+   保持背景色的反色对比。后代选择器 (0,2,1) 比 Tailwind 的 .text-white (0,1,0)
+   特异性更高，无需 !important。color 同样走 280ms 平滑过渡。 */
+:root[data-glass="on"] .glass-soft,
+:root[data-glass="on"] .glass-soft * {
+  color: var(--foreground);
+  transition: color var(--glass-anim-dur) var(--glass-anim-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-glass="on"] .glass-soft,
+  :root[data-glass="on"] .glass-soft * {
+    transition: none;
+  }
+}
+
+/* 夜间模式下，.glass-soft 的 tint 切换到暗色（与顶部 .glass 一致：
+   .glass 用 --glass-bg=var(--background)，dark 时背景变暗，
+   底部三块 pill 自然跟随成暗色玻璃面）。 */
+.dark .glass-soft {
+  --glass-tint: hsl(0 0% 8%);
+}
+
+/* ==========================================================================
+   PublicShell 背景：light / dark 共用 --hero-bg-image
+   - light 模式：原图 + 品牌红色底
+   - dark 模式：在原图上叠一层 ~45% 的黑色蒙版，避免亮图在暗 UI 中刺眼
+   ========================================================================== */
+.public-shell-bg {
+  background-color: var(--brand-primary);
+  background-image: var(--hero-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition:
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-image 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .public-shell-bg {
+  /* 多层 background-image：暗色线性渐变在最上层叠加蒙版，原图保留在下层 */
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45)),
+    var(--hero-bg-image, none);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-shell-bg {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   GlobalBackground 全局背景轮播
+   - 仅当 hero.mode = image 且至少 1 张图时挂载。
+   - 暗色模式下叠 0.45 黑色蒙版，避免亮图在暗 UI 中刺眼。
+   - reduced-motion 下关闭 opacity 过渡（轮播 JS 也会停摆，只显示首张）。
+   ========================================================================== */
+.global-bg-layer {
+  background-color: transparent;
+}
+.global-bg-dark-veil {
+  background-color: transparent;
+  transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark .global-bg-dark-veil {
+  background-color: rgba(0, 0, 0, 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  .global-bg-layer,
+  .global-bg-dark-veil {
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   商城侧栏：玻璃模式下的可读性补偿
+   - 问题：PublicPanel 在 [data-glass="on"] 时按 --glass-opacity 取色（默认 ~65% 的
+     --background），背后是用户上传的全局背景图。当图非常暗（红/黑/夜景）时，
+     穿透的暗色把"白色面板"染灰甚至变深灰，dark-on-dark = 字看不清。
+   - 仅靠提高文字对比度治标不治本（深色照片下文字几乎和底色一样暗）；
+     正确做法：在侧栏自己身上铺一层 ~30% --background 兜底色，让"侧栏本身"始终
+     处在"接近 background 的安静色"上，再让文字按 --foreground 92% 着色，
+     从而无论背景图多深 / 多亮都能保证 ≥ 4.5:1 对比度。
+   - 这层 scrim 仅在玻璃模式生效；关闭玻璃时整个 sidebar 已是实色 var(--sidebar)，
+     无须任何补偿，零回归。
+   ========================================================================== */
+
+/* 1) 整张商城卡片自带 30% 兜底色：layer 在 .glass 的 backgroundColor 之上、
+      主面板 / 顶栏按钮的 bg-background 之下。
+      用 background-image（linear-gradient 实现一层实色）而不是 background-color，
+      因为 color 那条已经被 .glass 占用，重写会破坏玻璃半透明逻辑；image 是另一条
+      绘制层级，二者叠加 → 总不透明度抬升 ≈ 1 - (1 - glass) * (1 - 0.30)，
+      足以挡住背景图色彩对面板"染色"的影响。
+      右侧白色主面板 + 顶栏图标的 bg-background 是不透明的，会盖住这层 scrim，
+      所以只在"侧栏区 + 顶栏空隙 + 边距"这种"露出的卡片底"上可见，正好对应
+      用户视觉上希望"整张卡片同色"的需求。 */
+[data-glass="on"] .mall-card-scrim {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--background) 30%, transparent),
+    color-mix(in oklab, var(--background) 30%, transparent)
+  );
+}
+.dark [data-glass="on"] .mall-card-scrim {
+  /* dark 下 --background 已经很暗，把兜底抬到 38%，确保深色照片穿透后仍有"底" */
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--background) 38%, transparent),
+    color-mix(in oklab, var(--background) 38%, transparent)
+  );
+}
+
+/* 2) 文字 / 图标颜色：基于稳定的 scrim 表面挂到 92%/96% --foreground */
+[data-glass="on"] .mall-side-nav .nav-row-inactive {
+  color: color-mix(in oklab, var(--foreground) 92%, transparent);
+}
+[data-glass="on"] .mall-side-nav .nav-row-inactive:hover {
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+.dark [data-glass="on"] .mall-side-nav .nav-row-inactive {
+  color: color-mix(in oklab, var(--foreground) 96%, transparent);
+}
+.dark [data-glass="on"] .mall-side-nav .nav-row-inactive:hover {
+  background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-glass="on"] .mall-side-nav .nav-row-inactive {
+    transition: none !important;
+  }
+}
+
+/* 3) 移动端（<md）：mall 卡片强制不透明 + 撤掉模糊。
+   - 桌面端 mall 顶/底外露的彩色背景条是设计意图（透出 Hero 图，做空间呼吸）。
+   - 移动端屏宽紧凑，外露背景图会让顶部那条窄边显得脏；用户偏好"贴边但实色"，
+     于是 max-md 范围内把 .glass 的半透明 + backdrop-blur 都拍平，直接显 --sidebar。
+   - 同时关掉 mall-card-scrim 的 30% 兜底层（已经实色就不需要再叠一层）。 */
+@media (max-width: 767px) {
+  .mall-card-scrim {
+    background-color: var(--sidebar) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  [data-glass="on"] .mall-card-scrim {
+    background-image: none !important;
+  }
+}
+
+/* ===== 异步任务进度 / B 站发放页通用动效 =====
+   这里集中沉淀 task-progress / bili-payout 几个页面的微动效，
+   集中放置便于统一调速 + 给 prefers-reduced-motion 下做 short-circuit。 */
+
+:root {
+  /* 阶段文本切换（task-progress.tsx StageText） */
+  --stage-swap-dur: 200ms;
+  --stage-swap-translate-y: 6px;
+  --stage-swap-blur: 1px;
+  --stage-swap-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 数字弹入（汇率预览 / 选中合计 / 进度百分比 / 发放计数器） */
+  --num-pop-dur: 360ms;
+  --num-pop-translate-y: 6px;
+  --num-pop-ease: cubic-bezier(0.34, 1.45, 0.64, 1);
+
+  /* 卡片高度变化（task-progress 展开失败列表 / 进度日志） */
+  --card-resize-dur: 280ms;
+  --card-resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ps-stage-swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--stage-swap-translate-y));
+    filter: blur(var(--stage-swap-blur));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes ps-num-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(calc(var(--num-pop-translate-y) * -1));
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.ps-stage-swap {
+  animation: ps-stage-swap-in var(--stage-swap-dur) var(--stage-swap-ease) both;
+}
+
+.ps-num-pop {
+  display: inline-block;
+  animation: ps-num-pop-in var(--num-pop-dur) var(--num-pop-ease) both;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 任务进度卡 / 浮窗的"高级阴影"——比 shadow-lg 更柔，避免硬边 */
+.ps-task-shadow {
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 0.04),
+    0 8px 24px -6px rgb(0 0 0 / 0.10),
+    0 4px 8px -4px rgb(0 0 0 / 0.06);
+}
+.dark .ps-task-shadow {
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 0.4),
+    0 8px 24px -6px rgb(0 0 0 / 0.45),
+    0 4px 8px -4px rgb(0 0 0 / 0.30);
+}
+
+/* 行刚被撤销：浅琥珀底色短暂高亮再渐隐 */
+@keyframes ps-row-revoked-flash {
+  0%   { background-color: rgb(254 243 199 / 0.6); }
+  100% { background-color: transparent; }
+}
+tr[data-just-revoked="true"] {
+  animation: ps-row-revoked-flash 1.2s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-stage-swap,
+  .ps-num-pop,
+  tr[data-just-revoked="true"] {
+    animation: none !important;
+  }
+}
+
+
+/* ============================================================
+   AnimatedThemeToggler — View Transitions clip-path 反演动画
+   ------------------------------------------------------------
+   - 关闭浏览器默认的 root view-transition 交叉淡入，让按钮显式
+     animate() 的 clip-path 接管渲染。
+   - 仅在 <html data-magicui-theme-vt="active"> 期间生效，不会干扰
+     未来其它 view transition（例如 react-router 的导航过渡）。
+   ============================================================ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-magicui-theme-vt="active"]::view-transition-group(root) {
+  animation-duration: var(--magicui-theme-toggle-vt-duration);
+}
+
+/* ============================================================
+   /shop 移动端订单页 — 共用工具类
+   ============================================================ */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 卡片：白底 + 极浅阴影，避免和 #fafafa 页面背景脱离 */
+.shop-card {
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.06);
+}
+
+/* 底部固定动作条：补充顶部阴影，与系统手势条留出节奏 */
+.shop-action-bar {
+  box-shadow: 0 -2px 12px -6px rgba(0, 0, 0, 0.08);
+}
+
+/* 容器查询：让 ShipmentPanel/VirtualGiftPanel/OrderFormsRunner 在窄壳里更紧凑 */
+.m-shipment-wrap,
+.m-forms-wrap,
+.m-banner-wrap,
+.m-gift-wrap {
+  container-type: inline-size;
+}
+
+/* 同心圆角：外层壳 rounded-2xl(18px) + p-1(4px) → 内层卡片应为 18 − 4 = 14px。
+   Card 组件默认 rounded-4xl(26px) 在窄壳里会鼓出外框，这里收成 --radius-xl(14px)。 */
+.m-shipment-wrap [data-slot="card"],
+.m-forms-wrap [data-slot="card"],
+.m-banner-wrap [data-slot="card"],
+.m-gift-wrap [data-slot="card"] {
+  border-radius: var(--radius-xl);
+}
+
+/* 页面跳转顶部进度条（navigation-feedback.tsx）：不定进度，来回扫动 */
+@keyframes nav-progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+.nav-progress-bar {
+  animation: nav-progress-sweep 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress-bar {
+    width: 100%;
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* 上架清单「去处理」：滚到目标位置后闪一下，告诉用户要改的是哪里 */
+@keyframes readiness-flash {
+  0%, 40% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 45%, transparent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+.readiness-flash {
+  border-radius: var(--radius-lg, 0.5rem);
+  animation: readiness-flash 1.6s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .readiness-flash { animation: none; outline: 2px solid var(--primary); }
+}

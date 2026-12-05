@@ -1,0 +1,24 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: pointshop-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pointshop}
+      # 强密码通过 .env 注入（POSTGRES_PASSWORD=...）；不再硬编码弱口令。
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required (set it in .env)}
+      POSTGRES_DB: ${POSTGRES_DB:-pointshop}
+      TZ: Asia/Shanghai
+    ports:
+      # 仅绑定本机回环，避免数据库直接暴露到宿主机所有网卡/公网。
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pointshop_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pointshop} -d ${POSTGRES_DB:-pointshop}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pointshop_pgdata:

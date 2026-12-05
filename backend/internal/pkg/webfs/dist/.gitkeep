@@ -1,0 +1,2 @@
+# 占位文件，让 //go:embed all:dist 在本地空目录下也能编译。
+# CI 会把 frontend/build/client/* 复制进来再 go build。

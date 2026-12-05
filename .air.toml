@@ -1,0 +1,41 @@
+# 项目根目录 air 配置：在 D:\研发\2026-05\PointShop\ 下直接 `air` 即可。
+#
+# 设计要点（避免 Windows 上的常见踩坑）：
+#   1) PowerShell 5.1 不支持 `&&`，所以用 `cmd /c "..."` 显式切到 cmd shell。
+#   2) server.exe 启动后会自动 chdir 到 backend（见 cmd/server/main.go），因此
+#      config.dev.yaml 与 frontend.cwd="../frontend" 仍能正确解析。
+#   3) pre_cmd 里"按需"跑 swag init：只在 backend\docs\docs.go 不存在时跑，
+#      首次 clone / 删了 docs 后能自动恢复；docs.go 已 gitignore + air watcher 已
+#      exclude backend/docs，不会触发无限重建。
+#   4) Air 1.65+ 把 build.bin 改名 build.entrypoint；保留旧名也行但有 deprecated 警告。
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  # pre_cmd：docs 缺失时一次性生成（需先 go install github.com/swaggo/swag/cmd/swag@latest）
+  pre_cmd = [
+    'cmd /c "if not exist backend\docs\docs.go ( where swag >NUL 2>NUL && ( cd backend && swag init -g cmd/server/main.go -o docs --parseDependency --quiet ) || echo [pre_cmd] swag CLI 未安装，请运行: go install github.com/swaggo/swag/cmd/swag@latest )"',
+  ]
+  cmd        = 'cmd /c "cd backend && go build -o ../tmp/server.exe ./cmd/server"'
+  entrypoint = "./tmp/server.exe"
+  delay      = 800
+  include_dir = ["backend/cmd", "backend/internal"]
+  include_ext = ["go", "yaml", "tpl", "tmpl", "html"]
+  exclude_dir = ["tmp", "frontend", "backend/tmp", "backend/docs", "backend/build"]
+  exclude_regex = ["_test\\.go$"]
+  stop_on_error = true
+  log = "build-errors.log"
+  kill_delay = 2000
+
+[log]
+  time = false
+  main_only = true
+
+[color]
+  main = "magenta"
+  watcher = "cyan"
+  build = "yellow"
+  runner = "green"
+
+[misc]
+  clean_on_exit = true

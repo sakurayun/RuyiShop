@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>app-captcha|loading</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg, #fff); color: #6b6b72; overflow: hidden;
+    font: 13px/1.5 system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  html.dark body { background: var(--bg, #1e1e22); color: #9a9aa2; }
+  #box { width: 320px; display: flex; flex-direction: column; align-items: stretch; }
+  #captcha { min-height: 44px; }
+  /* 后台未开启人机验证时的替身（桌面端开发时强制走人机验证流程用）：点一下即发送。 */
+  #standin {
+    display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px; box-sizing: border-box;
+    border: 0; border-radius: 4px; background: #f0f0f0; color: #333; font: inherit; font-size: 14px; cursor: pointer;
+  }
+  #standin::before { content: ""; width: 18px; height: 18px; border: 1px solid #c4c4c4; border-radius: 2px; background: #fff; }
+  #standin[hidden] { display: none; }
+</style>
+<script>
+  window.__APP_CAPTCHA__ = {{.}};
+</script>
+{{if .Enabled}}<script>
+  window.AliyunCaptchaConfig = { region: {{.Region}}, prefix: {{.Prefix}} };
+</script>
+<script id="aliyun-sdk" src="https://o.alicdn.com/captcha-frontend/aliyunCaptcha/AliyunCaptcha.js" async onerror="window.__appSdkFailed=true"></script>{{end}}
+</head>
+<body>
+<div id="box">
+  <div id="captcha"></div>
+  <button id="captcha-trigger" type="button" tabindex="-1" aria-hidden="true" hidden></button>
+  <button id="standin" type="button" hidden>确认您不是机器人</button>
+</div>
+<script>
+// 桌面端内嵌的人机验证页 /app/captcha?theme=dark|light[&bg=RRGGBB]：独立小页面，不加载商城 SPA。
+//
+// 宿主用内置浏览器打开本页，调用 window.appCaptcha.send({nonce, phone, scene})。本页用阿里云验证码（嵌入式）
+// 验证，通过后直接调 /api/v1/auth/sms/send —— 验证参数不离开页面。结果写进 document.title（宿主每帧读取）：
+//   app-captcha|loading
+//   app-captcha|ready|<1 开启人机验证 / 0 未开启>
+//   app-captcha|failed|<encodeURIComponent(提示)>
+//   app-captcha|<nonce>|sent|<retry_after>
+//   app-captcha|<nonce>|error|<http 状态>|<retry_after>|<encodeURIComponent(提示)>
+//   app-captcha|<nonce>|cancel
+// 页面需要的大小写进地址的 hash：#app-size=<宽>x<高>（CSS 像素），宿主据此调整窗口（旧宿主忽略）。
+// 阿里云验证码（V3）通过一次后不能再用：每次发送前都重新初始化，否则第二次发送时验证框不会刷新。
+(function () {
+  "use strict"
+  var cfg = window.__APP_CAPTCHA__ || {}
+  var q = new URLSearchParams(location.search)
+  if (q.get("theme") === "dark") document.documentElement.classList.add("dark")
+  var bg = q.get("bg") || ""
+  if (/^[0-9a-fA-F]{6}$/.test(bg)) document.documentElement.style.setProperty("--bg", "#" + bg)
+
+  var box = document.getElementById("box")
+  var mount = document.getElementById("captcha")
+  var standin = document.getElementById("standin")
+
+  function report() {
+    document.title = ["app-captcha"].concat([].slice.call(arguments)).join("|")
+  }
+
+  // ---------- 页面大小 ----------
+  var PAD = 16
+  var shownSize = ""
+  var measuring = false
+  function measure() {
+    measuring = false
+    var w = box.offsetWidth, h = box.offsetHeight
+    // 二次验证（滑块 / 拼图）可能以浮层出现在 #box 之外：按它的大小留出空间（铺满视口的遮罩不算）。
+    var els = document.querySelectorAll('[id^="aliyunCaptcha"]')
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i]
+      if (box.contains(el) || /mask/i.test(el.id)) continue
+      var st = getComputedStyle(el)
+      if (st.display === "none" || st.visibility === "hidden") continue
+      var r = el.getBoundingClientRect()
+      if (r.width < 2 || r.height < 2 || (r.width >= innerWidth - 1 && r.height >= innerHeight - 1)) continue
+      w = Math.max(w, r.width)
+      h = Math.max(h, r.height)
+    }
+    var size = Math.ceil(w + PAD * 2) + "x" + Math.ceil(h + PAD * 2)
+    if (size === shownSize) return
+    shownSize = size
+    history.replaceState(null, "", location.pathname + location.search + "#app-size=" + size)
+  }
+  function remeasure() {
+    if (measuring) return
+    measuring = true
+    requestAnimationFrame(measure)
+  }
+  new ResizeObserver(remeasure).observe(box)
+  new MutationObserver(remeasure).observe(document.body, { subtree: true, childList: true, attributes: true })
+  measure()
+
+  // ---------- 发送 ----------
+  var pending = null // 宿主当前这一次 send 的请求
+  var inst = null
+  var fresh = false // 当前验证码还没用过（可以直接给下一次发送）
+  var ready = false
+
+  function sendSms(req, param) {
+    var body = { phone: req.phone, scene: req.scene }
+    if (param) body.captcha_verify_param = param
+    fetch("/api/v1/auth/sms/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      credentials: "omit",
+    })
+      .then(function (res) {
+        return res.json().then(
+          function (data) { return { res: res, data: data } },
+          function () { return { res: res, data: null } }
+        )
+      })
+      .then(function (r) {
+        if (pending !== req) return
+        pending = null
+        var data = r.data || {}
+        if (r.res.ok && data.code === 0) {
+          report(req.nonce, "sent", 0)
+        } else {
+          var msg = data.msg || data.message || r.res.statusText || "发送失败，请稍后再试"
+          var ra = data.data && data.data.retry_after
+          report(req.nonce, "error", r.res.status, ra > 0 ? Math.ceil(ra) : 0, encodeURIComponent(msg))
+        }
+        renew()
+      })
+      .catch(function () {
+        if (pending !== req) return
+        pending = null
+        var msg = "无法连接商城，请检查网络后重试"
+        report(req.nonce, "error", 0, 0, encodeURIComponent(msg))
+        renew()
+      })
+  }
+
+  // 一个新的验证码（阿里云 V3：通过后要重新初始化才能再验证）。
+  function renew() {
+    if (!cfg.enabled) return
+    if (!window.initAliyunCaptcha) return
+    inst = null
+    fresh = false
+    mount.innerHTML = ""
+    window.initAliyunCaptcha({
+      SceneId: cfg.scene_id,
+      mode: "embed",
+      element: "#captcha",
+      button: "#captcha-trigger",
+      language: "cn",
+      slideStyle: { width: 320, height: 40 },
+      delayBeforeSuccess: false,
+      success: function (param) {
+        fresh = false
+        var req = pending
+        // 宿主还没要求发送（不应出现）：作废这次，换一个新的。
+        if (!req) {
+          renew()
+          return
+        }
+        sendSms(req, param)
+      },
+      fail: function (result) {
+        // 单次失败 SDK 会自动刷新让用户重试，这里只记录。
+        console.warn("aliyun captcha fail", result)
+      },
+      onError: function (err) {
+        console.warn("aliyun captcha error", err)
+        var msg = "人机验证加载失败，请检查网络后重试"
+        if (!ready) {
+          report("failed", encodeURIComponent(msg))
+          return
+        }
+        var req = pending
+        if (req) {
+          pending = null
+          report(req.nonce, "error", 0, 0, encodeURIComponent(msg))
+        }
+      },
+      getInstance: function (i) {
+        inst = i
+        fresh = true
+        if (!ready) {
+          ready = true
+          report("ready", 1)
+        }
+      },
+    })
+  }
+
+  window.appCaptcha = {
+    send: function (req) {
+      if (!req || !req.nonce) return
+      if (pending && pending !== req) report(pending.nonce, "cancel")
+      pending = req
+      if (!cfg.enabled) {
+        standin.disabled = false
+        return
+      }
+      if (!inst || !fresh) renew()
+    },
+    cancel: function () {
+      var req = pending
+      pending = null
+      if (req) report(req.nonce, "cancel")
+    },
+  }
+
+  standin.addEventListener("click", function () {
+    var req = pending
+    if (!req || standin.disabled) return
+    standin.disabled = true
+    sendSms(req, undefined)
+  })
+
+  if (cfg.error) {
+    report("failed", encodeURIComponent(cfg.error))
+    return
+  }
+  if (!cfg.enabled) {
+    mount.hidden = true
+    standin.hidden = false
+    ready = true
+    report("ready", 0)
+    return
+  }
+  var sdk = document.getElementById("aliyun-sdk")
+  function start() {
+    if (window.initAliyunCaptcha) renew()
+    else report("failed", encodeURIComponent("人机验证组件加载失败，请检查网络后重试"))
+  }
+  if (window.initAliyunCaptcha || window.__appSdkFailed) start()
+  else {
+    sdk.addEventListener("load", start)
+    sdk.addEventListener("error", start)
+  }
+})()
+</script>
+</body>
+</html>

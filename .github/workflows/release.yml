@@ -1,0 +1,468 @@
+name: Release
+
+# 触发条件：推送 `v` 开头的 tag。
+# 三种发布通道按 tag 后缀自动归类：
+#   - stable  → `v1.2.3`                  （正式版，prerelease=false）
+#   - beta    → `v1.2.3-beta.1` / `-rc.1` / `-alpha.1`（测试版，prerelease=true）
+#   - nightly → `v1.2.3-nightly[.YYYYMMDD]` 或 `nightly-YYYYMMDD`（夜间版，prerelease=true）
+#
+# 双仓库发布流（私有编译 → 公开分发）：
+#   1. build-frontend  — 在 ubuntu 上用 bun 构建 SPA → 上传 build/client 作为 artifact
+#   2. build-binaries  — 矩阵跨平台 go build（纯 Go，单 runner 跨编译）。
+#                        二进制内 main.repo 与 service 脚本里的 @@REPO@@ 都写成 RELEASE_REPO，
+#                        部署实例据此从【公开 release 仓库】检查自动更新（终端用户免 token）。
+#   3. release         — 在【本私有仓库】创建 Release（内部存档 + 完整 changelog，含私有对比链接）
+#   4. release-mirror  — 把同一批产物镜像发布到【公开 RELEASE_REPO】（终端用户下载 / 自动更新源）
+#
+# 跨仓库发布需要一个对 RELEASE_REPO 有 Contents:write 权限的 PAT，
+# 存为本仓库 secret：RELEASE_REPO_TOKEN（GITHUB_TOKEN 只能写本仓库，无法跨仓库发布）。
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "手动指定一个 tag 名（必须先在仓库存在）"
+        required: true
+
+permissions:
+  contents: write   # 在【本仓库】创建 Release 与上传产物（GITHUB_TOKEN）
+
+env:
+  APP_NAME: pointshop
+  # 公开分发仓库坐标。私有源码仓库在此编译并先发自己的 Release，
+  # 再把同一批产物镜像到这个公开仓库；部署实例的自动更新指向它。
+  # 在仓库 Settings → Variables 设置 RELEASE_REPO（如 owner/ruyishop-release）。
+  RELEASE_REPO: ${{ vars.RELEASE_REPO }}
+
+jobs:
+  # =========================================================================
+  # 1. 前端构建（一次，跨平台共享）
+  # =========================================================================
+  build-frontend:
+    name: Build frontend (SPA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install deps
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Build SPA
+        working-directory: frontend
+        run: bun run build
+
+      - name: Sanity check (index.html must exist)
+        run: |
+          test -f frontend/build/client/index.html \
+            || (echo "::error::frontend/build/client/index.html missing — react-router.config.ts 必须 ssr:false" && exit 1)
+          ls -la frontend/build/client | head -30
+
+      # 打成单个 tar 再上传：原始 build/client 有 ~290 个小文件，
+      # 直接 upload-artifact 会按文件数累计元数据 + 触发每文件 API 调用，
+      # 配额计算也按未压缩字节算。tar 一下既减少调用次数，归档体积也更小。
+      - name: Archive frontend dist
+        run: tar -C frontend/build/client -czf frontend-dist.tar.gz .
+
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend-dist.tar.gz
+          # 仅作 job 间传递，下游 download 后立刻解开即可，无需长期保留
+          retention-days: 1
+          compression-level: 0   # 已是 .tar.gz，再压缩纯属浪费 CPU
+
+  # =========================================================================
+  # 1b. 配置守卫（构建 / 打包前执行，失败则不出任何产物）
+  #     go test ./internal/config/...：被跟踪的配置文件不能带凭据（数据库 / Redis 密码、各类密钥），
+  #     jwt.secret 只能是生产会拒绝的占位值；发布包不能把模板装成 config.yaml；占位密钥自动轮换的文件逻辑。
+  #     不需要数据库（依赖 POSTGRES_TEST_DSN 的测试会自动跳过）。
+  # =========================================================================
+  config-guard:
+    name: Config guard (go test ./internal/config/...)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          check-latest: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Test config package
+        working-directory: backend
+        run: go test -count=1 ./internal/config/...
+
+  # =========================================================================
+  # 2. 多平台二进制构建
+  # =========================================================================
+  build-binaries:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: [build-frontend, config-guard]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 全平台统一纯 Go 静态编译（CGO_ENABLED=0）。
+        # gocv/OpenCV 几何对齐已下线，频域水印走 stub 实现，部署不受影响。
+        include:
+          - { goos: linux,   goarch: amd64, ext: "",     archive: tar.gz }
+          - { goos: linux,   goarch: arm64, ext: "",     archive: tar.gz }
+          - { goos: windows, goarch: amd64, ext: ".exe", archive: zip    }
+          - { goos: darwin,  goarch: amd64, ext: "",     archive: tar.gz }
+          - { goos: darwin,  goarch: arm64, ext: "",     archive: tar.gz }
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          check-latest: true
+          cache-dependency-path: backend/go.sum
+
+      - name: Download frontend artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: frontend-dist
+          path: /tmp/frontend-dist
+
+      - name: Extract frontend dist
+        run: |
+          mkdir -p backend/internal/pkg/webfs/dist
+          tar -xzf /tmp/frontend-dist/frontend-dist.tar.gz -C backend/internal/pkg/webfs/dist
+
+      - name: Verify embed payload
+        run: |
+          test -f backend/internal/pkg/webfs/dist/index.html
+          du -sh backend/internal/pkg/webfs/dist
+
+      - name: Resolve version & channel
+        id: ver
+        run: |
+          REF="${GITHUB_REF##*/}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            REF="${{ inputs.tag }}"
+          fi
+          # 通道归类（与后端 service.classifyChannel 保持一致）：
+          #   - 含 -nightly / 以 nightly- 开头  → nightly
+          #   - 含其它 - 后缀 (beta/rc/alpha …) → beta
+          #   - 纯 vX.Y.Z 形                    → stable
+          if [[ "$REF" == *"-nightly"* || "$REF" == nightly-* ]]; then
+            CHANNEL=nightly
+          elif [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            CHANNEL=stable
+          else
+            CHANNEL=beta
+          fi
+          echo "version=${REF}" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Release channel::${REF} → channel=${CHANNEL}"
+
+      - name: Build binary
+        working-directory: backend
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          COMMIT: ${{ steps.ver.outputs.commit }}
+          # 部署实例的自动更新源 = 公开 release 仓库（不是本编译仓库）。
+          REPO: ${{ env.RELEASE_REPO }}
+        run: |
+          BIN="${APP_NAME}${{ matrix.ext }}"
+          BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # -tags release：剥离 /swagger UI 与 docs 包导入（swagger_*.go 互斥）。
+          # 不再启用 gocv tag —— watermark/align/feature 走纯 Go stub 实现。
+          go build \
+            -trimpath \
+            -tags release \
+            -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE} -X main.repo=${REPO}" \
+            -o "../dist/${BIN}" \
+            ./cmd/server
+
+      - name: Package archive
+        id: pkg
+        working-directory: dist
+        env:
+          # service.sh / service.ps1 里的 @@REPO@@ 同样替换成公开 release 仓库，
+          # 这样 `service.sh update` 默认拉公开仓库的 release，无需 token。
+          REPO: ${{ env.RELEASE_REPO }}
+        run: |
+          PKG_DIR="${APP_NAME}-${{ steps.ver.outputs.version }}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          mkdir -p "${PKG_DIR}"
+          mv "${APP_NAME}${{ matrix.ext }}" "${PKG_DIR}/"
+          # 模板只作字段参考，不装成 config.yaml：模板里的 jwt.secret 是公开占位值。
+          # 归档里没有 config.yaml 时，二进制首次启动会在旁边生成一份，JWT secret 由 crypto/rand 当场生成。
+          cp ../backend/config.example.yaml "${PKG_DIR}/config.example.yaml"
+          cp ../README.md "${PKG_DIR}/" 2>/dev/null || true
+
+          # 服务安装脚本：把 scripts/ 里的 service.sh / service.ps1 复制进归档，
+          # 并把脚本内的 @@REPO@@ 占位符替换成本仓库坐标，发布出去就开箱即用。
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            cp ../scripts/service.ps1 "${PKG_DIR}/service.ps1"
+            sed -i "s|@@REPO@@|${REPO}|g" "${PKG_DIR}/service.ps1"
+          else
+            cp ../scripts/service.sh "${PKG_DIR}/service.sh"
+            sed -i "s|@@REPO@@|${REPO}|g" "${PKG_DIR}/service.sh"
+            chmod +x "${PKG_DIR}/service.sh"
+          fi
+
+          # 启动说明：单二进制，首次启动自动生成 config.yaml（随机 JWT secret）
+          cat > "${PKG_DIR}/README-RUN.md" <<'EOF'
+          # PointShop 启动说明
+
+          ## 快速开始（前台调试）
+
+          1. 直接运行一次二进制：
+             - Linux / macOS:  `./pointshop`
+             - Windows:        `pointshop.exe`
+             找不到配置文件时，会在二进制旁生成 `config.yaml`，JWT secret 已随机生成，不要与其他实例共用。
+          2. 编辑生成的 `config.yaml`，填好数据库 / Redis 密码（也可用环境变量 DATABASE_PASSWORD / REDIS_PASSWORD），然后重新运行。
+             全部字段说明见同目录的 `config.example.yaml`。如果手动从它复制，请把 jwt.secret 换成自己的随机串；
+             忘了换的话，prod 模式启动时会自动换成随机密钥并写回 config.yaml（原文件备份为 `config.yaml.bak-<时间>`），
+             后台加密保存的设置（短信 / 存储密钥等）自动迁移；所有人需要重新登录。
+             这要求 config.yaml 和所在目录可写。用环境变量 JWT_SECRET 传占位值会被拒绝启动。
+          3. 浏览器访问 `http://localhost:8080`（端口由 config.yaml 的 `app.http_addr` 决定）。
+
+          ## 后台服务（推荐用于生产）
+
+          Linux / macOS：
+
+            sudo ./service.sh install                  # 装为 systemd / launchd 服务并启动
+            sudo ./service.sh status                   # 查状态
+            sudo ./service.sh logs                     # 看日志
+            sudo ./service.sh update                   # 手动拉最新版本
+            sudo ./service.sh enable-auto-update 6     # 每 6 小时自动更新
+
+          Windows（在管理员 PowerShell 中执行）：
+
+            .\service.ps1 install
+            .\service.ps1 status
+            .\service.ps1 update
+            .\service.ps1 enable-auto-update 6
+
+          前端已嵌入二进制内，无需单独部署 Node / Nginx。
+          上传文件默认落在二进制旁的 `./data/uploads/`，可在 `config.yaml` 的 `storage.local_root` 调整。
+          EOF
+
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            zip -r "${PKG_DIR}.zip" "${PKG_DIR}"
+            echo "asset=dist/${PKG_DIR}.zip" >> "$GITHUB_OUTPUT"
+          else
+            tar -czf "${PKG_DIR}.tar.gz" "${PKG_DIR}"
+            echo "asset=dist/${PKG_DIR}.tar.gz" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload release asset
+        uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: ${{ steps.pkg.outputs.asset }}
+          # 下游 release job 会立刻 download 并附到 GitHub Release，
+          # 之后 artifact 本身就没有保留价值。压到 1 天避免占用配额。
+          retention-days: 1
+          compression-level: 0   # tar.gz / zip 已压缩
+
+  # =========================================================================
+  # 3. 发布 Release —— 本【私有】仓库（内部存档 + 完整 changelog）
+  # =========================================================================
+  release:
+    name: Publish GitHub Release (private)
+    needs: build-binaries
+    runs-on: ubuntu-latest
+    # 把 tag / 通道 / 是否预发布暴露给下游 release-mirror 复用，避免重复解析。
+    outputs:
+      tag: ${{ steps.tag.outputs.name }}
+      channel: ${{ steps.tag.outputs.channel }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # 完整 history，才能 git log 取 PREV..TAG
+          fetch-depth: 0
+
+      - name: Download all release assets
+        uses: actions/download-artifact@v7
+        with:
+          pattern: bin-*
+          path: dist
+          merge-multiple: true
+
+      - name: Compute checksums
+        working-directory: dist
+        run: |
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Resolve tag & channel
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF##*/}"
+          fi
+          if [[ "$TAG" == *"-nightly"* || "$TAG" == nightly-* ]]; then
+            CHANNEL=nightly
+          elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            CHANNEL=stable
+          else
+            CHANNEL=beta
+          fi
+          echo "name=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$([[ "${CHANNEL}" != "stable" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Generate changelog
+        id: changelog
+        env:
+          TAG: ${{ steps.tag.outputs.name }}
+          CHANNEL: ${{ steps.tag.outputs.channel }}
+          REPO: ${{ github.repository }}
+        run: |
+          # 按"同通道"找上一个 tag：与当前发布属于同一发布序列，diff 才有意义。
+          case "${CHANNEL}" in
+            stable)
+              # 上一个纯 vX.Y.Z（不含 - 后缀）
+              PREV=$(git tag --sort=-creatordate \
+                | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+                | grep -v "^${TAG}$" | head -n1 || true)
+              CHANNEL_LABEL="🟢 正式版 (Stable)"
+              ;;
+            beta)
+              # 排除 nightly，纳入 stable + beta/rc/alpha
+              PREV=$(git tag --sort=-creatordate \
+                | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc|alpha)\.[0-9]+)?$' \
+                | grep -v "^${TAG}$" | head -n1 || true)
+              CHANNEL_LABEL="🟡 测试版 (Beta)"
+              ;;
+            nightly)
+              PREV=$(git tag --sort=-creatordate \
+                | grep -E 'nightly' \
+                | grep -v "^${TAG}$" | head -n1 || true)
+              CHANNEL_LABEL="🟣 夜间版 (Nightly)"
+              ;;
+          esac
+
+          {
+            echo "> **发布通道**: ${CHANNEL_LABEL}"
+            echo
+            echo "## 更新内容"
+            echo
+            if [ -n "$PREV" ]; then
+              echo "_自 \`${PREV}\` 起的变更：_"
+              echo
+              git log --no-merges --pretty=format:'- %s (%h) — @%an' "${PREV}..${TAG}"
+              echo
+              echo
+              echo "**完整对比**: https://github.com/${REPO}/compare/${PREV}...${TAG}"
+            else
+              echo "_首个 ${CHANNEL} 通道版本，包含全部提交：_"
+              echo
+              git log --no-merges --pretty=format:'- %s (%h) — @%an' "${TAG}"
+            fi
+            echo
+            echo
+            echo "## 下载与校验"
+            echo
+            echo "选择对应平台的归档：\`pointshop-${TAG}-<os>-<arch>.{tar.gz|zip}\`。"
+            echo "SHA256 散列见 \`SHA256SUMS\`。"
+            if [ "${CHANNEL}" != "stable" ]; then
+              echo
+              echo "> ⚠ 这是 **${CHANNEL}** 通道版本，未经完整生产验证。请仅在你已经把后台「系统更新」通道切到 \`${CHANNEL}\` 时使用。"
+            fi
+          } > CHANGELOG.md
+          echo "--- preview ---"
+          cat CHANGELOG.md
+
+          # 公开镜像版 changelog：删掉指向【私有源码仓库】的「完整对比」链接，
+          # 因为公开 release 仓库的访客点不开私有仓库的 compare 页。其余内容保留。
+          grep -v "github.com/${REPO}/compare" CHANGELOG.md > CHANGELOG.public.md \
+            || cp CHANGELOG.md CHANGELOG.public.md
+
+      - name: Create GitHub Release (private repo)
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ${{ steps.tag.outputs.name }}
+          body_path: CHANGELOG.md
+          # 自动判定：stable=false（正式版）；beta/nightly=true（预发布）
+          prerelease: ${{ steps.tag.outputs.prerelease == 'true' }}
+          # 仅 stable 自动 "Set as the latest release"
+          make_latest: ${{ steps.tag.outputs.channel == 'stable' }}
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/SHA256SUMS
+
+      # 把"这一批要发布的全部文件"（产物 + 校验 + 公开 changelog）打成一个 bundle，
+      # 交给 release-mirror 原样镜像，避免它重复 download / 重算 / 重新生成。
+      - name: Bundle assets for mirror
+        run: |
+          mkdir -p bundle
+          cp dist/*.zip dist/*.tar.gz bundle/ 2>/dev/null || true
+          cp dist/SHA256SUMS bundle/SHA256SUMS
+          cp CHANGELOG.public.md bundle/CHANGELOG.public.md
+          ls -la bundle
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-bundle
+          path: bundle
+          retention-days: 1
+          compression-level: 0
+
+  # =========================================================================
+  # 4. 镜像发布 —— 【公开】RELEASE_REPO（终端用户下载 / 自动更新源）
+  # =========================================================================
+  release-mirror:
+    name: Mirror release to public repo
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      # 提前自检：跨仓库发布必须有 RELEASE_REPO_TOKEN，否则给出可读报错而不是 401/404。
+      - name: Ensure RELEASE_REPO_TOKEN is configured
+        env:
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_REPO_TOKEN" ]; then
+            echo "::error title=缺少 RELEASE_REPO_TOKEN::镜像发布到 ${RELEASE_REPO} 需要一个对该仓库有 Contents:write 权限的 PAT，请在【本仓库 Settings → Secrets and variables → Actions】新增 secret：RELEASE_REPO_TOKEN"
+            exit 1
+          fi
+
+      - name: Download release bundle
+        uses: actions/download-artifact@v7
+        with:
+          name: release-bundle
+          path: bundle
+
+      - name: Create GitHub Release (release repo)
+        uses: softprops/action-gh-release@v3
+        with:
+          # 关键：把发布目标改成公开分发仓库，并用对它有写权限的 PAT。
+          repository: ${{ env.RELEASE_REPO }}
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
+          tag_name: ${{ needs.release.outputs.tag }}
+          name: ${{ needs.release.outputs.tag }}
+          body_path: bundle/CHANGELOG.public.md
+          prerelease: ${{ needs.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.release.outputs.channel == 'stable' }}
+          files: |
+            bundle/*.zip
+            bundle/*.tar.gz
+            bundle/SHA256SUMS

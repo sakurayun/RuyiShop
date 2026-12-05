@@ -1,0 +1,57 @@
+name: Cleanup Artifacts
+
+# 目的：定期清理 Actions artifact，避免存储配额堆满导致 release workflow 失败。
+# release.yml 里的 artifact 都是 job 间中间产物（前端 dist、各平台二进制包），
+# 一旦 release job 把它们附到 GitHub Release 上，就再无保留价值。
+#
+# 触发：
+#   - 每天 UTC 18:00（北京时间次日 02:00）跑一次
+#   - 也可手动 workflow_dispatch 立即清理
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      max_age_days:
+        description: "删除早于多少天的 artifact（默认 1）"
+        required: false
+        default: "1"
+
+permissions:
+  actions: write   # 删除 artifact 必需
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          MAX_AGE_DAYS: ${{ github.event.inputs.max_age_days || '1' }}
+        run: |
+          set -euo pipefail
+          CUTOFF=$(date -u -d "${MAX_AGE_DAYS} days ago" +%s)
+          echo "::notice::Deleting artifacts older than ${MAX_AGE_DAYS}d (cutoff $(date -u -d @${CUTOFF} -Iseconds))"
+
+          PAGE=1
+          while :; do
+            RESP=$(gh api -H "Accept: application/vnd.github+json" \
+              "/repos/${REPO}/actions/artifacts?per_page=100&page=${PAGE}")
+            COUNT=$(echo "$RESP" | jq '.artifacts | length')
+            [ "$COUNT" = "0" ] && break
+
+            echo "$RESP" | jq -r '.artifacts[] | "\(.id) \(.created_at) \(.name)"' \
+              | while read -r ID CREATED NAME; do
+                  TS=$(date -u -d "$CREATED" +%s)
+                  if [ "$TS" -lt "$CUTOFF" ]; then
+                    echo "  ✗ delete  $NAME  ($CREATED)"
+                    gh api -X DELETE "/repos/${REPO}/actions/artifacts/${ID}" || true
+                  fi
+                done
+
+            PAGE=$((PAGE + 1))
+            [ "$COUNT" -lt 100 ] && break
+          done
+          echo "::notice::Cleanup done"

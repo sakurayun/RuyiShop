@@ -1,0 +1,40 @@
+# backend 目录内单独运行 air 用的配置（cd backend && air）。
+# 设计与根目录 .air.toml 等价，区别：
+#   - 工作目录就是 backend/，所以 docs 路径是 docs/ 而不是 backend/docs/
+#   - 默认带 -tags gocv：启用频域水印的 ORB+RANSAC 几何对齐能力。
+#     主机必须先装好 OpenCV + mingw gcc，并在系统 / 用户环境变量设好：
+#       PKG_CONFIG_PATH=C:\opencv\build\install\x64\mingw\lib\pkgconfig
+#       CGO_ENABLED=1
+#       PATH 含 mingw 与 OpenCV bin
+#     没装 OpenCV 时这条 build 会失败；要临时跳过对齐编译，去掉 -tags gocv。
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  # pre_cmd：docs 缺失时一次性生成（需先 go install github.com/swaggo/swag/cmd/swag@latest）
+  pre_cmd = [
+    'cmd /c "if not exist docs\docs.go ( where swag >NUL 2>NUL && ( swag init -g cmd/server/main.go -o docs --parseDependency --quiet ) || echo [pre_cmd] swag CLI 未安装，请运行: go install github.com/swaggo/swag/cmd/swag@latest )"',
+  ]
+  cmd        = 'cmd /c "set CGO_ENABLED=1 && go build -tags gocv -o ./tmp/server.exe ./cmd/server"'
+  entrypoint = "./tmp/server.exe"
+  delay      = 800
+  include_dir = ["cmd", "internal"]
+  include_ext = ["go", "yaml", "tpl", "tmpl", "html"]
+  exclude_dir = ["tmp", "docs", "build"]
+  exclude_regex = ["_test\\.go$"]
+  stop_on_error = true
+  log = "build-errors.log"
+  kill_delay = 2000
+
+[log]
+  time = false
+  main_only = true
+
+[color]
+  main = "magenta"
+  watcher = "cyan"
+  build = "yellow"
+  runner = "green"
+
+[misc]
+  clean_on_exit = true

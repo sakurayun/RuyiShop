@@ -1,0 +1,153 @@
+# 商品分类树配置（按腾讯文档"成本计算表"目录结构对齐）。
+#
+# 用法：
+#   python scripts/assign_categories.py --inspect           # 只读：看现有分类、未分类商品
+#   python scripts/assign_categories.py                     # dry-run
+#   python scripts/assign_categories.py --apply             # 提交事务
+#
+# 顶级 category 的 parent 留空；子级写 parent: <父级 code>。
+# code 全局唯一；name 显示用，可改；products 只列商品 code（pm-* 等）。
+# 没出现在任何 products 列表里的商品保持原 category_id 不动。
+# 想"清空某商品分类"，把它的 code 加到 unassign 列表。
+#
+# 21 个一级品类来自供应商表格（https://docs.qq.com/sheet/DZGV2TFdoa0txcGVr）的"目录"区，
+# 顺序与表格读法一致；数字资源为本平台自有的虚拟商品分组，独立列出。
+
+categories:
+  - code: digital
+    name: 数字资源
+    sort_order: 1
+    products: [pm-001, pm-002, pm-003, pm-004, pm-005, pm-006, pm-041]
+
+  - code: shokugan
+    name: 食玩系列
+    sort_order: 2
+    # 黄金大馒头 / 吐司 / 云朵面包 / 铜锣烧 / 雪糕 / 蛋糕 / 布丁 / 小饼干 等
+
+  - code: paper
+    name: 纸制品系列
+    sort_order: 3
+    products: [pm-007, pm-009, pm-014, pm-015]
+    # pm-007 拍立得透卡 / pm-009 表情包贴纸 / pm-014 亚克力色纸（双闪色纸）
+    # pm-015 光栅卡（镭射票/逆向镭射）
+
+  - code: lamp
+    name: 灯光画/灯光镜
+    sort_order: 4
+    products: [pm-027, pm-036]
+    # pm-027 小夜灯（亚克力夜灯单色/三色/七彩/雕刻、面包小夜灯、大电视夜灯）
+    # pm-036 灯光立体镜（灯光立体魔镜）
+
+  - code: plush
+    name: 毛绒制品
+    sort_order: 5
+    products: [pm-048]
+    # pm-048 睡衣 fufu（法兰绒睡袍/睡衣）
+
+  - code: household
+    name: 实用杂货铺
+    sort_order: 6
+    products:
+      - pm-016  # 香薰片（异形香薰片）
+      - pm-018  # 纯棉口罩
+      - pm-020  # 遮光眼罩
+      - pm-023  # 定制手机壳（无直接对应，归杂货）
+      - pm-024  # 抽纸盒（纸巾盒）
+      - pm-025  # 饭盒
+      - pm-026  # 项圈
+      - pm-030  # 餐具三件套（杂货）
+      - pm-032  # 盘子
+      - pm-033  # 毛巾
+      - pm-034  # 门帘（棉麻）
+      - pm-035  # 钞票枪
+      - pm-037  # U 型枕
+      - pm-039  # 拼图（拼图/亚克力拼图）
+      - pm-040  # 地毯（方形防滑毛绒地毯）
+      - pm-042  # 法兰绒毛毯 150x220
+      - pm-046  # 键帽一整套
+
+  - code: toy
+    name: 玩具系列
+    sort_order: 7
+    # 套圈水机 / 弹珠游戏机 / 电子游戏机 / 宠物机 / 八音盒
+
+  - code: poker
+    name: 扑克牌
+    sort_order: 8
+
+  - code: cup
+    name: 杯子类
+    sort_order: 9
+    products: [pm-022]
+    # pm-022 马克杯
+
+  - code: pillow
+    name: 抱枕类
+    sort_order: 10
+    products: [pm-038, pm-043]
+    # pm-038 方形抱枕（方型抱枕套桃皮绒/短毛绒/2way）
+    # pm-043 等身抱枕枕套双面（等身抱枕短毛绒套）
+
+  - code: apparel
+    name: 衣物类
+    sort_order: 11
+    products: [pm-031]
+    # pm-031 痛 T（痛衫冰丝烫画/纯棉直喷）
+
+  - code: acrylic
+    name: 亚克力制品
+    sort_order: 12
+    products: [pm-008, pm-010, pm-011, pm-013, pm-017, pm-021]
+    # pm-008 摇摇乐 / pm-010 文件夹（亚克力文件夹）/ pm-011 冰箱贴（满磁/立体）
+    # pm-013 钥匙扣（异型亚克力挂件）/ pm-017 立牌（亚克力立牌）/ pm-021 亚克力杯垫
+
+  - code: mousepad
+    name: 鼠标垫
+    sort_order: 13
+    products: [pm-028, pm-029]
+    # pm-028 3D 鼠标垫 / pm-029 大鼠标垫（皮革鼠标垫）
+
+  - code: umbrella
+    name: 雨伞
+    sort_order: 14
+
+  - code: new
+    name: 新品
+    sort_order: 15
+
+  - code: bag
+    name: 包类
+    sort_order: 16
+    products: [pm-019, pm-044]
+    # pm-019 帆布袋 / pm-044 行李箱（小/大行李箱）
+
+  - code: resin-sand
+    name: 流沙制品
+    sort_order: 17
+
+  - code: omamori
+    name: 御守和绘马
+    sort_order: 18
+
+  - code: badge
+    name: 徽章类（吧唧）
+    sort_order: 19
+    products: [pm-012]
+    # pm-012 吧唧 x2
+
+  - code: sound-toy
+    name: 发声玩具系列
+    sort_order: 20
+
+  - code: gift-box
+    name: 礼盒/飞机盒
+    sort_order: 21
+
+  - code: pvc
+    name: PVC 手办
+    sort_order: 22
+    products: [pm-045, pm-047]
+    # pm-045 Q 版黏土人 / pm-047 正比粘土人
+
+# 显式清空分类（很少用；脚本会把 products.category_id 设成 NULL）
+unassign: []

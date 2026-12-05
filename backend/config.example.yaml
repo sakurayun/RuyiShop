@@ -1,0 +1,95 @@
+# PointShop 生产配置示例（字段参考）
+# 账号手机号入库加密：进程环境必须设置 PHONE_DATA_KEY（32 字节随机密钥的 Base64），参见 docs/phone-storage.md。
+# 推荐用法：直接运行二进制——找不到配置文件时会在二进制旁自动生成 config.yaml，JWT secret 随机生成。
+# 也可以把本文件复制为 config.yaml 再编辑，或通过 -config 指定路径；复制时请把 jwt.secret 换成自己的随机串。
+# 忘了换的话，prod 模式启动时会自动换成随机密钥并写回该文件（原文件备份为 config.yaml.bak-<时间>，要求文件和目录可写）。
+# 二进制启动顺序：-config → $POINTSHOP_CONFIG → ./config.yaml → ./config.dev.yaml → <exe-dir>/config.yaml
+# 主配置同目录下的 config.local.yaml（如存在）会叠加在主配置之上，适合放不想写进主配置的密码。
+
+app:
+  name: pointshop
+  env: prod                 # prod 模式会强制校验 jwt.secret 不能是弱值或本文件的占位值
+  http_addr: ":8080"
+
+database:
+  host: 127.0.0.1
+  port: 5432
+  user: pointshop
+  password: ""              # 填数据库密码，或用环境变量 DATABASE_PASSWORD 注入
+  dbname: points
+  sslmode: disable
+  timezone: Asia/Shanghai
+
+redis:
+  addr: "127.0.0.1:6379"
+  password: ""              # Redis 未设密码时留空；或用环境变量 REDIS_PASSWORD 注入
+  db: 0
+
+jwt:
+  # 至少 32 字符的随机串（或用环境变量 JWT_SECRET 注入）；下面的占位值启动时会被自动换掉，"change-me..." 等弱值会被拒绝
+  secret: "REPLACE_WITH_A_RANDOM_STRING_AT_LEAST_32_CHARS"
+  access_ttl_min: 15
+  refresh_ttl_hour: 168
+
+oauth:                     # OAuth2 授权服务（缺省时由后端兜底默认值）
+  access_ttl_hour: 2       # OAuth access token 有效期
+  refresh_ttl_day: 30      # OAuth refresh token 有效期
+  code_ttl_min: 10         # 授权码有效期
+  max_grant_days: 365      # 用户单次授权有效期上限
+
+# 前端 dev 子进程：prod 模式由 cfg.IsDev() 自动跳过，前端已嵌入二进制
+frontend:
+  enabled: false
+
+cors:
+  # 生产时填你的前端域名；只要前后端同源（二进制单独跑）就可以留空
+  allow_origins: []
+  allow_origin_patterns: []
+  allow_methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+  allow_headers: ["Origin", "Content-Type", "Authorization"]
+  expose_headers: ["Content-Length"]
+  allow_credentials: true
+  max_age_hour: 12
+
+# 首位注册用户自动成为超级管理员（拥有全部权限 + 默认商家 owner）。
+# 不再支持配置默认管理员凭据。部署后访问 /signup 注册第一个账户即可。
+
+storage:
+  driver: local
+  # 上传文件落盘目录；相对路径基于二进制工作目录
+  local_root: "./data/uploads"
+  # 可选：也可在后台「存储与 CDN」配置；区域与桶都填写后以这里为准。
+  # s3:
+  #   region: us-east-1
+  #   bucket: your-bucket
+  #   endpoint: ""                 # 后端访问地址；AWS S3 留空
+  #   public_endpoint: ""          # 客户端 S3 地址；AWS S3 通常留空，不填 CloudFront 域名
+  #   path_style: false             # MinIO 等兼容存储一般设 true
+  #   prefix: pointshop
+  # cloudfront:
+  #   domain: files.example.com     # 独立下载域名，DNS 指向 CloudFront
+  #   key_pair_id: your-public-key-id
+  #   private_key_file: /run/secrets/cloudfront.pem
+  #   path_prefix: ""               # 没有配置 Origin Path 时留空
+
+# OpenTelemetry → 已有的 SigNoz / OTel Collector。默认关闭，接入时置 enabled: true。
+# 可用环境变量覆盖：TELEMETRY_ENABLED / TELEMETRY_ENDPOINT / TELEMETRY_TOKEN。
+telemetry:
+  enabled: false
+  # 后端 OTLP 端点（host:port，无 scheme）。自托管内网走 gRPC "otel-collector:4317"；
+  # 带鉴权的公网入口走 OTLP/HTTP，如 "otlp.example.com:443" + protocol http + insecure false。
+  endpoint: "otel-collector:4317"
+  protocol: "grpc"                      # grpc(默认，4317) | http（4318 或带鉴权的 https 入口）
+  insecure: true                        # 内网明文；跨公网请置 false（TLS）
+  # token：非空则加 "Authorization: Bearer <token>"。敏感值——用环境变量 TELEMETRY_TOKEN 注入，勿写明文。
+  token: ""
+  service_name: "pointshop-api"         # SigNoz Services 里的服务名
+  sample_ratio: 1.0                     # 链路采样比 0~1（高流量可调低，如 0.1）
+  traces: true                          # 未显式配置时默认全开
+  metrics: true                         # Go runtime 指标；HTTP RED 指标由 SigNoz 从 traces 派生
+  logs: true                            # 应用日志经 OTLP 导出，带 trace 关联
+  capture_bodies: false                 # 记录 /api/* 请求头/请求体/返回体到 span（脱敏+限长）；显著增存储，按需开
+  capture_max_bytes: 8192               # 单条 body 记录上限（字节），超出截断
+  # 浏览器端遥测（RUM）反代目标：填了后端才挂载同源反代 POST /otel/v1/*，前端就近打到本机 /otel。
+  # 免鉴权 RUM 入口示例："https://rum.example.com"；自托管内网："http://otel-collector:4318"。
+  browser_collector_http: ""
